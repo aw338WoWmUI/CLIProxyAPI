@@ -84,7 +84,17 @@ func TestHomeCodexTerminalStreamFailureUsesFreshDispatchOnNextRequest(t *testing
 	if errFirst != nil {
 		t.Fatalf("first ExecuteStream() error = %v", errFirst)
 	}
-	for range first.Chunks {
+	var terminalErr error
+	for chunk := range first.Chunks {
+		if chunk.Err != nil {
+			terminalErr = chunk.Err
+		}
+	}
+	if terminalErr == nil {
+		t.Fatal("expected the first stream to deliver its terminal upstream error")
+	}
+	if got := dispatcher.calls.Load(); got != 1 {
+		t.Fatalf("first stream used %d dispatches, want 1", got)
 	}
 
 	second, errSecond := manager.ExecuteStream(ctx, []string{"codex"}, request, opts)

@@ -1126,8 +1126,9 @@ func (e *CodexWebsocketsExecutor) invalidateUpstreamConnWithNotify(sess *codexWe
 		}
 	}
 	if lifecycle != nil {
-		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && cliproxyexecutor.IsUpstreamWebsocketTurnError(err) {
-			// The lost turn's attempt must survive to deliver its error to the client.
+		terminalFrame := turnContext != nil && err != nil && (reason == "upstream_error" || reason == "terminal_failure" || reason == "terminal_empty_incomplete")
+		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && (terminalFrame || cliproxyexecutor.IsUpstreamWebsocketTurnError(err)) {
+			// Keep the active attempt alive until the conductor receives its terminal error.
 			owner.EndWebsocketTurn(turnContext, reason)
 		} else {
 			lifecycle.End(reason)
