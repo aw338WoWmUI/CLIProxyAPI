@@ -60,7 +60,7 @@ type codexWebsocketSession struct {
 	// recoverTransport (under connMu): the current turn belongs to a downstream websocket,
 	// so a transport loss ends the turn but not the downstream socket.
 	recoverTransport          bool
-	turnContext               context.Context // attempt context of the current downstream turn
+	turnContext               context.Context // attempt context of the current turn
 	conn                      *websocket.Conn
 	connCloser                *websocketConnectionCloser
 	wsURL                     string
@@ -1126,9 +1126,8 @@ func (e *CodexWebsocketsExecutor) invalidateUpstreamConnWithNotify(sess *codexWe
 		}
 	}
 	if lifecycle != nil {
-		terminalFrame := turnContext != nil && err != nil && (reason == "upstream_error" || reason == "terminal_failure" || reason == "terminal_empty_incomplete")
-		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && (terminalFrame || cliproxyexecutor.IsUpstreamWebsocketTurnError(err)) {
-			// Keep the active attempt alive until the conductor receives its terminal error.
+		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && turnContext != nil && err != nil {
+			// The active turn's attempt must survive to deliver its result or error to the conductor and client.
 			owner.EndWebsocketTurn(turnContext, reason)
 		} else {
 			lifecycle.End(reason)
