@@ -95,3 +95,12 @@ func TestDiffConfigs_ClaudeCloakClientCacheTTLRedactsKeys(t *testing.T) {
 		t.Fatalf("client API key leaked into config diff:\n%s", joined)
 	}
 }
+
+func TestDiffConfigs_ClaudeUpstreamRequestCompression(t *testing.T) {
+	oldCfg := &config.Config{Claude: config.ClaudeConfig{UpstreamRequestCompression: false}}
+	newCfg := &config.Config{Claude: config.ClaudeConfig{UpstreamRequestCompression: true}}
+	joined := strings.Join(BuildConfigChangeDetails(oldCfg, newCfg), "\n")
+	if !strings.Contains(joined, "claude.upstream-request-compression: false -> true") {
+		t.Fatalf("BuildConfigChangeDetails() missing compression diff in:\n%s", joined)
+	}
+}

@@ -1265,7 +1265,7 @@ func TestDevinRestorationPreservesLegacyIndependentQuota(t *testing.T) {
 	existing := &Auth{Provider: "devin", UpdatedAt: now.Add(-time.Minute), Quota: QuotaState{Exceeded: true, Reason: "credential_quota", NextRecoverAt: until, ObservedAt: now.Add(-time.Hour)}}
 	state := &ModelState{Unavailable: true, NextRetryAfter: until, Quota: QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: until}, StatusMessage: "model rate limited"}
 	updated := &Auth{Quota: QuotaState{ObservedAt: now, Signals: map[string]string{"daily_quota_remaining_percent": "50%", "weekly_quota_remaining_percent": "50%"}}, ModelStates: map[string]*ModelState{"model": state}}
-	if !applyDevinQuotaRestoration(updated, existing, now) {
+	if !ApplyDevinQuotaRestoration(updated, existing, now) {
 		t.Fatal("credential should recover")
 	}
 	if !state.Unavailable || !state.NextRetryAfter.Equal(until) {
@@ -1449,8 +1449,8 @@ func TestDevinModelLevelCooling_ModelScopedQuotaRevalidatesAndRestoresEarly(t *t
 	if blocked, _, _ := isAuthBlockedForModel(base, freeModel, time.Now()); blocked {
 		t.Fatal("freeModel must remain selectable under model-level Devin quota exhaustion")
 	}
-	if _, due := devinQuotaRevalidateAt(base, time.Now()); !due {
-		t.Fatal("devinQuotaRevalidateAt must schedule revalidation for active model-scoped Devin quota exhaustion")
+	if _, due := DevinQuotaRevalidateAt(base, time.Now()); !due {
+		t.Fatal("DevinQuotaRevalidateAt must schedule revalidation for active model-scoped Devin quota exhaustion")
 	}
 
 	updated := devinRefreshedObservation(base, "80%", "55%", time.Time{}, time.Time{})
