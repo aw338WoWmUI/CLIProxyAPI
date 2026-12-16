@@ -1542,6 +1542,7 @@ func applyClaudeHeadersWithDeviceProfile(
 			incomingHeaders = ginCtx.Request.Header
 		}
 	}
+	applyClaudeClientCacheTTLOverride(r.Context(), cfg, incomingHeaders, &cloakSettings)
 	stabilizeDeviceProfile := helps.ClaudeDeviceProfileStabilizationEnabled(cfg)
 	var deviceProfile helps.ClaudeDeviceProfile
 

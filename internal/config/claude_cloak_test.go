@@ -204,3 +204,39 @@ func TestSaveConfigPreserveComments_OmitsEmptyClaudeCloakDefaults(t *testing.T) 
 		t.Fatalf("unset claude cloak defaults must not pollute saved config:\n%s", string(raw))
 	}
 }
+
+func TestLoadAndSaveConfig_V8ClaudeCloakClientCacheTTL(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.yaml")
+	yamlBody := "config-version: 8\n" +
+		"upstream:\n" +
+		"  claude:\n" +
+		"    cloak:\n" +
+		"      client-cache-ttl:\n" +
+		"        sk-pr-agent-test: \" 5M \"\n" +
+		"        sk-lan-test: \" 1H \"\n"
+	if errWrite := os.WriteFile(cfgPath, []byte(yamlBody), 0o600); errWrite != nil {
+		t.Fatalf("write config: %v", errWrite)
+	}
+	cfg, errLoad := LoadConfig(cfgPath)
+	if errLoad != nil {
+		t.Fatalf("LoadConfig() error = %v", errLoad)
+	}
+	if got := cfg.Claude.Cloak.ClientCacheTTL["sk-pr-agent-test"]; got != ClaudeCloakCacheTTL5m {
+		t.Fatalf("client-cache-ttl[sk-pr-agent-test] = %q, want %q", got, ClaudeCloakCacheTTL5m)
+	}
+	if got := cfg.Claude.Cloak.ClientCacheTTL["sk-lan-test"]; got != ClaudeCloakCacheTTL1h {
+		t.Fatalf("client-cache-ttl[sk-lan-test] = %q, want %q", got, ClaudeCloakCacheTTL1h)
+	}
+	delete(cfg.Claude.Cloak.ClientCacheTTL, "sk-lan-test")
+	if errSave := SaveConfigPreserveComments(cfgPath, cfg); errSave != nil {
+		t.Fatalf("SaveConfigPreserveComments() error = %v", errSave)
+	}
+	reloaded, errReload := LoadConfig(cfgPath)
+	if errReload != nil {
+		t.Fatalf("reload LoadConfig() error = %v", errReload)
+	}
+	if len(reloaded.Claude.Cloak.ClientCacheTTL) != 1 || reloaded.Claude.Cloak.ClientCacheTTL["sk-pr-agent-test"] != ClaudeCloakCacheTTL5m {
+		t.Fatalf("reloaded ClientCacheTTL = %+v, want only sk-pr-agent-test=5m", reloaded.Claude.Cloak.ClientCacheTTL)
+	}
+}

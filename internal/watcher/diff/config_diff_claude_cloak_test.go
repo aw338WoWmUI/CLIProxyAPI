@@ -75,3 +75,23 @@ func TestDiffConfigs_ClaudeCloakOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestDiffConfigs_ClaudeCloakClientCacheTTLRedactsKeys(t *testing.T) {
+	oldCfg := &config.Config{}
+	newCfg := &config.Config{
+		Claude: config.ClaudeConfig{
+			Cloak: config.ClaudeCloakDefaults{
+				ClientCacheTTL: map[string]string{
+					"sk-super-secret-pr-agent-key": "5m",
+				},
+			},
+		},
+	}
+	joined := strings.Join(BuildConfigChangeDetails(oldCfg, newCfg), "\n")
+	if !strings.Contains(joined, "claude.cloak.client-cache-ttl: 0 -> 1 entries") {
+		t.Fatalf("expected client-cache-ttl count diff, got:\n%s", joined)
+	}
+	if strings.Contains(joined, "sk-super-secret-pr-agent-key") {
+		t.Fatalf("client API key leaked into config diff:\n%s", joined)
+	}
+}

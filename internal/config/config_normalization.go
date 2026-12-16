@@ -48,6 +48,33 @@ func (cfg *Config) NormalizeClaudeConfig() {
 		cfg.Claude.SessionDatePinDays = &days
 	}
 	normalizeClaudeCloakOptions(&cfg.Claude.Cloak.Entrypoint, &cfg.Claude.Cloak.SystemPromptPrefix, &cfg.Claude.Cloak.SystemPromptPrefixFile, &cfg.Claude.Cloak.CacheTTL)
+	cfg.Claude.Cloak.ClientCacheTTL = normalizeClaudeClientCacheTTLMap(cfg.Claude.Cloak.ClientCacheTTL)
+}
+
+func normalizeClaudeClientCacheTTLMap(raw map[string]string) map[string]string {
+	if len(raw) == 0 {
+		return nil
+	}
+	normalized := make(map[string]string, len(raw))
+	for k, v := range raw {
+		key := strings.TrimSpace(k)
+		if key == "" {
+			continue
+		}
+		val := strings.TrimSpace(v)
+		if val == "" {
+			continue
+		}
+		if canon, ok := NormalizeClaudeCloakCacheTTL(val); ok && canon != "" {
+			normalized[key] = canon
+		} else {
+			normalized[key] = val
+		}
+	}
+	if len(normalized) == 0 {
+		return nil
+	}
+	return normalized
 }
 
 func normalizeClaudeCloakOptions(entrypoint, systemPromptPrefix, systemPromptPrefixFile, cacheTTL *string) {

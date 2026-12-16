@@ -24,6 +24,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/gin-gonic/gin"
@@ -3217,7 +3218,38 @@ type claudeCloakSettings struct {
 var (
 	invalidClaudeCloakEntrypointWarned sync.Map
 	invalidClaudeCloakCacheTTLWarned   sync.Map
+	claudeClientCacheTTLHeader         = "X-Claude-Cache-TTL"
 )
+
+// applyClaudeClientCacheTTLOverride applies per-client-API-key config
+// (upstream.claude.cloak.client-cache-ttl) and optional per-request header
+// (X-Claude-Cache-TTL: 5m|1h) overrides onto resolved cloak settings.
+// Precedence: X-Claude-Cache-TTL header > client-cache-ttl[clientKey] > settings.cacheTTL.
+func applyClaudeClientCacheTTLOverride(ctx context.Context, cfg *config.Config, incomingHeaders http.Header, settings *claudeCloakSettings) {
+	if settings == nil {
+		return
+	}
+	if cfg != nil && len(cfg.Claude.Cloak.ClientCacheTTL) > 0 && ctx != nil {
+		clientKey := strings.TrimSpace(coreusage.APIKeyFromContext(ctx))
+		if clientKey == "" {
+			if ginCtx, ok := ctx.Value("gin").(*gin.Context); ok && ginCtx != nil {
+				clientKey = strings.TrimSpace(ginCtx.GetString("userApiKey"))
+			}
+		}
+		if clientKey != "" {
+			if rawTTL, ok := cfg.Claude.Cloak.ClientCacheTTL[clientKey]; ok && strings.TrimSpace(rawTTL) != "" {
+				if resolved := resolveConfiguredClaudeCloakCacheTTL(rawTTL); resolved != "" {
+					settings.cacheTTL = resolved
+				}
+			}
+		}
+	}
+	if rawHeader := strings.TrimSpace(helps.HeaderValueCaseInsensitive(incomingHeaders, claudeClientCacheTTLHeader)); rawHeader != "" {
+		if resolved := resolveConfiguredClaudeCloakCacheTTL(rawHeader); resolved != "" {
+			settings.cacheTTL = resolved
+		}
+	}
+}
 
 // resolveConfiguredClaudeCloakCacheTTL validates an optional configured cloak
 // cache TTL, returning "" when unset or unrecognized (warning once).

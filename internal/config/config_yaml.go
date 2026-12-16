@@ -1010,6 +1010,9 @@ func shouldPruneNestedMappingKeys(path []string) bool {
 	if last == "sensitive-words-replace" && (parent == "antigravity" || parent == "devin" || parent == "cloak") {
 		return true
 	}
+	if last == "client-cache-ttl" && parent == "cloak" {
+		return true
+	}
 	switch parent {
 	case "claude-api-key":
 		return last == "cloak" || last == "headers"

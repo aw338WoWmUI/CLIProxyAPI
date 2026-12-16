@@ -162,6 +162,9 @@ type ClaudeCloakDefaults struct {
 	// CacheTTL selects the default prompt cache TTL for cloaked requests: "5m", "1h", or empty (default).
 	// Mirrors native CLAUDE_CODE_PROMPT_CACHE_TTL.
 	CacheTTL string `yaml:"cache-ttl,omitempty" json:"cache-ttl,omitempty"`
+	// ClientCacheTTL optionally overrides the default cloaked prompt cache TTL ("5m" or "1h")
+	// keyed by incoming client API key (configured under access.api-keys).
+	ClientCacheTTL map[string]string `yaml:"client-cache-ttl,omitempty" json:"client-cache-ttl,omitempty"`
 	// CallerSystemAsReminder places cloaked caller system prompts inside the first user message
 	// as <system-reminder> blocks instead of a mid-conversation role=system turn.
 	// This keeps the first-turn prefix stable for prompt caching across turns 1 and 2.
