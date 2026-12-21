@@ -123,6 +123,54 @@ func TestCompactCodexInlineImagesNilAndEmpty(t *testing.T) {
 	}
 }
 
+func TestCompactCodexInlineImagesScanDoesNotCopyLargeCurrentTurnImage(t *testing.T) {
+	const imageBytes = 4 << 20
+	overlongID := "msg_" + strings.Repeat("m", 80)
+	raw := []byte(`{"model":"gpt-5.4","user":"legacy-user","temperature":0.7,"input":[{"type":"message","role":"system","content":[{"type":"input_text","text":"Be concise."}]},{"type":"reasoning","id":"rs_` + strings.Repeat("x", 80) + `","encrypted_content":"invalid-foreign-signature","summary":[{"type":"summary_text","text":"keep me"}]},{"type":"message","id":"` + overlongID + `","role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,` + strings.Repeat("Q", imageBytes) + `"}]}]}`)
+	doc := ojson.NewDoc(raw)
+	if errSet := doc.Set("model", "gpt-5.4"); errSet != nil {
+		t.Fatal(errSet)
+	}
+	if errDel := doc.Delete("user"); errDel != nil {
+		t.Fatal(errDel)
+	}
+	if errDel := doc.Delete("temperature"); errDel != nil {
+		t.Fatal(errDel)
+	}
+	if errSet := doc.Set("input.0.role", "developer"); errSet != nil {
+		t.Fatal(errSet)
+	}
+	if !SanitizeCodexInputItemIDsDoc(doc) {
+		t.Fatal("expected input ID sanitization to drop the overlong reasoning item")
+	}
+
+	var omitted int
+	allocs := testing.AllocsPerRun(20, func() {
+		omitted = CompactCodexInlineImagesDoc(doc)
+	})
+	if omitted != 0 {
+		t.Fatalf("current-turn image omitted %d, want 0", omitted)
+	}
+	if got := len(doc.Get("input.1.content.0.image_url").Str); got != len("data:image/png;base64,")+imageBytes {
+		t.Fatalf("image_url len = %d, want %d", got, len("data:image/png;base64,")+imageBytes)
+	}
+	if allocs > 200 {
+		t.Fatalf("scan allocated %.0f times, want no full-body image copy", allocs)
+	}
+
+	res := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			if got := CompactCodexInlineImagesDoc(doc); got != 0 {
+				b.Fatalf("omitted %d, want 0", got)
+			}
+		}
+	})
+	if res.AllocedBytesPerOp() > 1<<20 {
+		t.Fatalf("scan allocated %d B/op, want <= 1 MiB so a 4 MiB image is not copied", res.AllocedBytesPerOp())
+	}
+}
+
 func TestCompactCodexInlineImagesKeepsRoleOnlyCurrentTurn(t *testing.T) {
 	raw := []byte(`{"input":[{"role":"user","content":[` + strings.Join([]string{
 		testImagePart(largeTestDataURL("FIRST")),

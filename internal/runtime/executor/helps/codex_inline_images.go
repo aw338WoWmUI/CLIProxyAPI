@@ -40,25 +40,33 @@ func CompactCodexInlineImagesDoc(doc *ojson.Doc) int {
 	if doc.Get("tool_choice.type").String() == "image_generation" {
 		return 0
 	}
-	input := doc.Get("input")
-	if !input.IsArray() {
+
+	// Read only leaf fields. After earlier edits split the document tree,
+	// materializing an input item or content part reconstructs that subtree
+	// and copies multi-megabyte inline images.
+	lastUser := -1
+	itemCount := 0
+	for {
+		itemPath := "input." + strconv.Itoa(itemCount)
+		if !codexInlineInputItemExists(doc, itemPath) {
+			break
+		}
+		kind := doc.Get(itemPath + ".type").String()
+		if (kind == "" || kind == "message") && strings.EqualFold(doc.Get(itemPath+".role").String(), "user") {
+			lastUser = itemCount
+		}
+		itemCount++
+	}
+	if itemCount == 0 {
 		return 0
 	}
 
-	items := input.Array()
-	lastUser := -1
-	for index, item := range items {
-		if kind := item.Get("type").String(); (kind == "" || kind == "message") && strings.EqualFold(item.Get("role").String(), "user") {
-			lastUser = index
-		}
-	}
-
 	hits := make([]codexInlineImageHit, 0, 8)
-	for index, item := range items {
+	for index := 0; index < itemCount; index++ {
 		itemPath := "input." + strconv.Itoa(index)
 		protected := lastUser >= 0 && index == lastUser
-		if item.Get("type").String() == "input_image" {
-			if size, ok := largeInlineImageSize(item); ok {
+		if doc.Get(itemPath+".type").String() == "input_image" {
+			if size, ok := largeInlineImageSizeAt(doc, itemPath); ok {
 				if lastUser >= 0 && index > lastUser {
 					protected = true
 				}
@@ -66,7 +74,7 @@ func CompactCodexInlineImagesDoc(doc *ojson.Doc) int {
 			}
 			continue
 		}
-		collectCodexInlineImageParts(item, itemPath, protected, &hits)
+		collectCodexInlineImageParts(doc, itemPath, protected, &hits)
 	}
 	if len(hits) == 0 {
 		return 0
@@ -111,39 +119,49 @@ func CompactCodexInlineImagesDoc(doc *ojson.Doc) int {
 	return omitted
 }
 
-func collectCodexInlineImageParts(item ojson.Result, itemPath string, protected bool, hits *[]codexInlineImageHit) {
+func collectCodexInlineImageParts(doc *ojson.Doc, itemPath string, protected bool, hits *[]codexInlineImageHit) {
 	for _, field := range []string{"content", "output"} {
-		parts := item.Get(field)
-		if !parts.IsArray() {
-			continue
-		}
-		for index, part := range parts.Array() {
-			if part.Get("type").String() != "input_image" {
+		for index := 0; ; index++ {
+			path := itemPath + "." + field + "." + strconv.Itoa(index)
+			if !doc.Get(path+".type").Exists() && !doc.Get(path+".text").Exists() && !codexInlineImageURLExists(doc, path) {
+				break
+			}
+			if doc.Get(path+".type").String() != "input_image" {
 				continue
 			}
-			size, ok := largeInlineImageSize(part)
+			size, ok := largeInlineImageSizeAt(doc, path)
 			if !ok {
 				continue
 			}
-			path := itemPath + "." + field + "." + strconv.Itoa(index)
 			*hits = append(*hits, codexInlineImageHit{path: path, size: size, protected: protected})
 		}
 	}
 }
 
-func largeInlineImageSize(part ojson.Result) (int, bool) {
-	field := part.Get("image_url")
-	var url string
-	switch field.Type {
-	case ojson.String:
-		url = field.String()
-	case ojson.JSON:
-		url = field.Get("url").String()
-	default:
+func codexInlineInputItemExists(doc *ojson.Doc, itemPath string) bool {
+	return doc.Get(itemPath+".type").Exists() ||
+		doc.Get(itemPath+".role").Exists() ||
+		doc.Get(itemPath+".id").Exists() ||
+		doc.Get(itemPath+".content.0.type").Exists() ||
+		doc.Get(itemPath+".output.0.type").Exists() ||
+		codexInlineImageURLExists(doc, itemPath)
+}
+
+func codexInlineImageURLExists(doc *ojson.Doc, partPath string) bool {
+	return doc.Get(partPath+".image_url.url").Exists() || doc.Get(partPath+".image_url").Type == ojson.String
+}
+
+func largeInlineImageSizeAt(doc *ojson.Doc, partPath string) (int, bool) {
+	url := doc.Get(partPath + ".image_url.url")
+	if url.Type != ojson.String {
+		url = doc.Get(partPath + ".image_url")
+		if url.Type != ojson.String {
+			return 0, false
+		}
+	}
+	value := url.Str
+	if len(value) <= codexInlineImageOmitMinBytes || len(value) < 5 || !strings.EqualFold(value[:5], "data:") {
 		return 0, false
 	}
-	if len(url) <= codexInlineImageOmitMinBytes || len(url) < 5 || !strings.EqualFold(url[:5], "data:") {
-		return 0, false
-	}
-	return len(url), true
+	return len(value), true
 }
