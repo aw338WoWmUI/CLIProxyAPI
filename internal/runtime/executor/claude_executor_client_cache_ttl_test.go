@@ -23,12 +23,12 @@ func TestClaudeExecutor_ClientCacheTTLOverride_ChatCompletions(t *testing.T) {
 	)
 
 	tests := []struct {
-		name        string
-		stream      bool
-		clientKey   string
-		reqHeaders  http.Header
-		wantTTL     string
-		wantBeta1h  bool
+		name       string
+		stream     bool
+		clientKey  string
+		reqHeaders http.Header
+		wantTTL    string
+		wantBeta1h bool
 	}{
 		{
 			name:       "non-stream PR-Agent key uses 5m ephemeral cache and omits 1h beta",
