@@ -1270,6 +1270,74 @@ func TestSIWCBindProxyEndToEndAndValidation(t *testing.T) {
 	})
 }
 
+func TestTargetedCodexRecoveryStartsSIWCReauthWhenSIWCIsInvalid(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store := newOAuthSessionStore(time.Minute)
+	replaceOAuthSessionStoreForTest(t, store)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "codex.json")
+	expired := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	metadata := map[string]any{
+		"type":          "codex",
+		"access_token":  "outer",
+		"refresh_token": "outer-refresh",
+		"account_id":    "account",
+		"use_siwc":      true,
+		"siwc": map[string]any{
+			"access_token":  "expired-siwc",
+			"refresh_token": "expired-siwc-refresh",
+			"client_id":     "oaiapp_saved",
+			"device_id":     "e61bbe28-07ef-466d-8e5d-a344f94ab305",
+			"expires_at":    expired,
+			"expired":       expired,
+		},
+	}
+	if errWrite := codex.WriteJSONFileAtomic(path, metadata); errWrite != nil {
+		t.Fatal(errWrite)
+	}
+	cfg := &config.Config{AuthDir: dir}
+	manager := coreauth.NewManager(nil, nil, nil)
+	manager.SetConfig(cfg)
+	auth, errRegister := manager.Register(context.Background(), &coreauth.Auth{
+		ID:             "codex.json",
+		FileName:       "codex.json",
+		Provider:       "codex",
+		Metadata:       metadata,
+		Attributes:     map[string]string{"path": path},
+		Status:         coreauth.StatusError,
+		RequiresSignIn: true,
+		Unavailable:    true,
+	})
+	if errRegister != nil {
+		t.Fatal(errRegister)
+	}
+	service := &testSIWCOAuth{inputs: make(chan siwcExchangeInput, 1)}
+	h := &Handler{cfg: cfg, authManager: manager, siwcOAuthFactory: func(*config.Config, string) siwcOAuthService { return service }}
+	router := gin.New()
+	router.POST("/v8/management/oauth/auth-url", h.StartOAuthV8)
+
+	w := siwcRequest(t, router, http.MethodPost, "/v8/management/oauth/auth-url", map[string]any{
+		"name":       auth.FileName,
+		"auth_index": auth.Index,
+		"is_webui":   true,
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("targeted recovery status = %d, want 200; body = %s", w.Code, w.Body.String())
+	}
+	var response struct {
+		Status string `json:"status"`
+		URL    string `json:"url"`
+		State  string `json:"state"`
+		Flow   string `json:"flow"`
+	}
+	if errJSON := json.Unmarshal(w.Body.Bytes(), &response); errJSON != nil {
+		t.Fatal(errJSON)
+	}
+	if response.Flow != "siwc_bind" || response.State == "" || !strings.Contains(response.URL, "auth.openai.com") {
+		t.Fatalf("targeted recovery started Codex OAuth instead of SIWC reauth: %#v", response)
+	}
+}
+
 func TestCodexWebUICallbackForwarderRoutesSIWCToV8Callback(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	originalNewCodexOAuthService := newCodexOAuthService

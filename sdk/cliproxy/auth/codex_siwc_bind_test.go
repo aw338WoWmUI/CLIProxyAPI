@@ -543,3 +543,76 @@ func TestBindCodexSIWCRejectsInPlaceRewriteDuringCommit(t *testing.T) {
 		t.Fatalf("binding overwrote in-place file rewrite on disk: %#v", disk)
 	}
 }
+
+func TestBindCodexSIWCClearsSIWCRefreshSignInRequired(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "auth.json")
+	expiredAt := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	metadata := map[string]any{
+		"type":          "codex",
+		"access_token":  "outer",
+		"refresh_token": "outer-refresh",
+		"account_id":    "account",
+		"use_siwc":      true,
+		"siwc": map[string]any{
+			"access_token":  "expired-siwc",
+			"refresh_token": "expired-siwc-refresh",
+			"client_id":     "client",
+			"expires_at":    expiredAt,
+			"expired":       expiredAt,
+		},
+	}
+	if errWrite := os.WriteFile(path, mustJSON(t, metadata), 0600); errWrite != nil {
+		t.Fatal(errWrite)
+	}
+	m := NewManager(nil, nil, nil)
+	m.runtimeConfig.Store(&config.Config{AuthDir: dir})
+	base, errRegister := m.Register(context.Background(), &Auth{
+		ID:             "binding",
+		Provider:       "codex",
+		FileName:       "auth.json",
+		Attributes:     map[string]string{"path": path},
+		Metadata:       metadata,
+		Status:         StatusError,
+		Unavailable:    true,
+		RequiresSignIn: true,
+		StatusMessage:  "refresh_outcome_unknown: response-decode; reconcile the refresh result or sign in again",
+		RefreshError:   &Error{Code: "refresh_outcome_unknown", Message: "refresh_outcome_unknown: response-decode; reconcile the refresh result or sign in again", HTTPStatus: 400},
+	})
+	if errRegister != nil {
+		t.Fatal(errRegister)
+	}
+	before, ok := m.GetByID(base.ID)
+	if !ok || before == nil || !before.RequiresSignIn {
+		t.Fatal("fixture did not keep RequiresSignIn before SIWC rebind")
+	}
+
+	fresh := bindingTokens("fresh-siwc")
+	fresh.Expire = time.Now().Add(50 * time.Minute).UTC().Format(time.RFC3339)
+	fresh.ExpiresAt = time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	got, errBind := m.BindCodexSIWC(context.Background(), base.ID, base.RegistrationEpoch, "account", fresh)
+	if errBind != nil {
+		t.Fatal(errBind)
+	}
+	if got.RequiresSignIn {
+		t.Fatal("RequiresSignIn remained true after replacing the invalid SIWC grant")
+	}
+	if got.RefreshError != nil {
+		t.Fatalf("RefreshError = %#v, want nil after SIWC rebind", got.RefreshError)
+	}
+	if got.Unavailable || got.Status != StatusActive {
+		t.Fatalf("status = %s unavailable=%v, want active", got.Status, got.Unavailable)
+	}
+	if status := got.CodexSIWCStatus(time.Now()); status != SIWCStatusValid {
+		t.Fatalf("CodexSIWCStatus = %q, want %q", status, SIWCStatusValid)
+	}
+}
+
+func mustJSON(t *testing.T, value any) []byte {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}

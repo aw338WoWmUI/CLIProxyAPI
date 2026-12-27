@@ -148,6 +148,11 @@ func (s *Server) setupRoutes() {
 		museCode.POST("/browser_open", s.museCodeHandler.Handle)
 	}
 
+	// Native Antigravity Cloud Code routes. The client authenticates with its
+	// Google account token; CLIProxy forwards the call with a pooled credential
+	// so the subscription catalog, including models hidden by Gemini API-key mode, stays intact.
+	s.engine.POST("/v1internal:method", s.handleAntigravityCloudCode)
+
 	// Gemini compatible API routes
 	v1beta := s.engine.Group("/v1beta")
 	v1beta.Use(AuthMiddleware(s.accessManager))

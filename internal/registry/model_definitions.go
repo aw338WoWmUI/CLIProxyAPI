@@ -593,6 +593,8 @@ func staticModelDefinitionsByChannel(channel string) []*ModelInfo {
 		return WithCodexBuiltins(data.CodexPro)
 	case "kimi", "kimi-ai", "kimi.ai", "kimi.com":
 		return data.Kimi
+	case "opencode-go":
+		return nil
 	case "antigravity":
 		return data.Antigravity
 	case "xai", "x-ai", "grok":

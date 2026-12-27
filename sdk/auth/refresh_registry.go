@@ -123,6 +123,8 @@ func RefreshCredential(ctx context.Context, cfg *config.Config, a *cliproxyauth.
 		updated, err = RefreshClaude(ctx, cfg, a, client, nil)
 	case "kimi":
 		updated, err = RefreshKimi(ctx, cfg, a, client)
+	case "opencode-go":
+		updated, err = RefreshOpenCodeGo(ctx, cfg, a, client)
 	case "xai":
 		updated, err = RefreshXAI(ctx, cfg, a, client)
 	case "meta":

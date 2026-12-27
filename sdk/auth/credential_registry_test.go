@@ -19,6 +19,7 @@ func TestBuiltInGrantCapabilities(t *testing.T) {
 		{"codex", map[string]any{"siwc": map[string]any{"refresh_token": "inner"}}, "missing_refresh_token", true},
 		{"claude", map[string]any{"refreshToken": "legacy"}, "", true},
 		{"kimi", map[string]any{"refresh_token": "grant"}, "", true},
+		{"opencode-go", map[string]any{"refresh_token": "grant"}, "", true},
 		{"kimi-ai", map[string]any{"refresh_token": "grant"}, "", true},
 		{" Kimi.AI ", map[string]any{"refresh_token": "grant"}, "", true},
 		{"kimi.com", map[string]any{"refresh_token": "grant"}, "", true},

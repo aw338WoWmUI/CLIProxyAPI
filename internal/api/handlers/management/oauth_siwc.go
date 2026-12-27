@@ -249,8 +249,24 @@ func (h *Handler) StartSIWCBind(c *gin.Context) {
 		c.JSON(clienterror.HTTPStatusFromErrorOr(errBind, http.StatusBadRequest), gin.H{"error": "invalid request body"})
 		return
 	}
-	req.Name = strings.TrimSpace(req.Name)
-	if req.Name == "" {
+	h.beginSIWCBind(c, req.Name)
+}
+
+func shouldRecoverCodexSIWC(auth *coreauth.Auth) bool {
+	if auth == nil || !strings.EqualFold(strings.TrimSpace(auth.Provider), "codex") || !coreauth.IsCodexUseSIWC(auth) {
+		return false
+	}
+	if auth.CodexSIWCStatus(time.Now().UTC()) != coreauth.SIWCStatusInvalid {
+		return false
+	}
+	access, _ := auth.Metadata["access_token"].(string)
+	refresh, _ := auth.Metadata["refresh_token"].(string)
+	return strings.TrimSpace(access) != "" && strings.TrimSpace(refresh) != ""
+}
+
+func (h *Handler) beginSIWCBind(c *gin.Context, name string) {
+	name = strings.TrimSpace(name)
+	if name == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name is required"})
 		return
 	}
@@ -263,10 +279,10 @@ func (h *Handler) StartSIWCBind(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "auth manager unavailable"})
 		return
 	}
-	target, ok := manager.GetByID(req.Name)
+	target, ok := manager.GetByID(name)
 	if !ok {
 		for _, auth := range manager.List() {
-			if auth.FileName == req.Name {
+			if auth.FileName == name {
 				target = auth
 				break
 			}

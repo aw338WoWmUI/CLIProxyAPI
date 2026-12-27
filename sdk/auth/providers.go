@@ -34,6 +34,7 @@ func builtInGrants(register func(Authenticator, string, string, ...string)) {
 	register(NewKimiAIDotAuthenticator(), "", "kimi")
 	register(CopilotAuthenticator{}, "", "copilot")
 	register(NewMetaAuthenticator(), "", "meta")
+	register(NewOpenCodeGoAuthenticator(), "", "opencode-go")
 }
 
 // NewDefaultManager creates the standalone interactive login manager. Copilot

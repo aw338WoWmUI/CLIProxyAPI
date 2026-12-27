@@ -867,7 +867,11 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 		}
 		if auth.RequiresSignIn {
 			entry["next_action"] = "sign_in"
-			entry["recovery_hint"] = "Re-authenticate this account on this proxy instance via OAuth login; signing in on another machine or a client's separate direct login does not update this instance."
+			if shouldRecoverCodexSIWC(auth) {
+				entry["recovery_hint"] = "Re-bind Sign in with ChatGPT for this Codex credential on this proxy instance; Codex OAuth login renews the outer grant and leaves the expired SIWC binding unchanged."
+			} else {
+				entry["recovery_hint"] = "Re-authenticate this account on this proxy instance via OAuth login; signing in on another machine or a client's separate direct login does not update this instance."
+			}
 			event := gin.H{
 				"type":        "renewal_sign_in_required",
 				"auth_id":     auth.ID,
@@ -884,6 +888,15 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 				event["access_token_expires_at"] = exp.UTC().Format(time.RFC3339)
 			}
 			entry["renewal_event"] = event
+		}
+	}
+	if quota.v8 && strings.EqualFold(strings.TrimSpace(auth.Provider), "opencode-go") {
+		if orgID, _ := auth.Metadata["org_id"].(string); strings.TrimSpace(orgID) != "" {
+			entry["org_id"] = strings.TrimSpace(orgID)
+		} else if auth.Attributes != nil {
+			if orgID := strings.TrimSpace(auth.Attributes["org_id"]); orgID != "" {
+				entry["org_id"] = orgID
+			}
 		}
 	}
 	if quota.v8 && strings.EqualFold(strings.TrimSpace(auth.Provider), "codex") {

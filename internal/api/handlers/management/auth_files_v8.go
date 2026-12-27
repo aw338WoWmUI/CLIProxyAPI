@@ -396,6 +396,10 @@ func (h *Handler) StartOAuthV8(c *gin.Context) {
 			VerifyAfterLogin: verifyAfterLogin,
 			VerifyModel:      verifyModel,
 		})
+		if shouldRecoverCodexSIWC(effectiveTargetAuth) {
+			h.beginSIWCBind(c, firstNonEmpty(targetFileName, targetAuth.ID, targetName))
+			return
+		}
 	}
 
 	c.Set(oauthSessionProviderContextKey, provider)
@@ -411,6 +415,8 @@ func (h *Handler) StartOAuthV8(c *gin.Context) {
 		h.requestAntigravityToken(c, true)
 	case "kimi":
 		h.RequestKimiToken(c)
+	case "opencode-go":
+		h.RequestOpenCodeGoToken(c)
 	case "kimi-ai":
 		h.RequestKimiAIToken(c)
 	case "xai":

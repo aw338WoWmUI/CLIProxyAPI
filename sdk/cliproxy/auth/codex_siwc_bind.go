@@ -143,6 +143,27 @@ func (m *Manager) BindCodexSIWC(ctx context.Context, id string, expectedEpoch ui
 				}
 				clearUnauthorizedModelStates(updated, now)
 			}
+			// A successful SIWC rebind replaces the grant that refresh_outcome_unknown
+			// fenced. Codex OAuth recovery leaves that SIWC partition untouched.
+			if updated.CodexSIWCStatus(now) == SIWCStatusValid {
+				updated.RequiresSignIn = false
+				updated.RefreshError = nil
+				updated.RejectedSIWCAccessToken = ""
+				updated.RejectedSIWCRefreshToken = ""
+				updated.RenewalEventAt = time.Time{}
+				if updated.LastError != nil && (updated.LastError.Code == "refresh_outcome_unknown" || isUnauthorizedError(updated.LastError) || isInvalidGrantResultError(updated.LastError)) {
+					updated.LastError = nil
+				}
+				if strings.Contains(updated.StatusMessage, "refresh_outcome_unknown") {
+					updated.StatusMessage = ""
+				}
+				if !updated.Quota.Exceeded {
+					updated.Unavailable = false
+					if updated.Status == StatusError {
+						updated.Status = StatusActive
+					}
+				}
+			}
 			// The helper can clear errors while preserving a model quota block.
 			if len(updated.ModelStates) > 0 {
 				cooldownChanged = true

@@ -194,6 +194,15 @@ func ApplyOAuthFileMetadata(a *coreauth.Auth, metadata map[string]any, plugin bo
 func syncProviderRouting(a *coreauth.Auth, metadata map[string]any, changed map[string]struct{}) {
 	touched := func(key string) bool { _, ok := changed[key]; return changed == nil || ok }
 	switch strings.ToLower(strings.TrimSpace(a.Provider)) {
+	case "opencode-go":
+		if bu, ok := metadata["base_url"].(string); ok && strings.TrimSpace(bu) != "" {
+			a.Attributes["base_url"] = strings.TrimSpace(bu)
+		} else if a.Attributes["base_url"] == "" {
+			a.Attributes["base_url"] = "https://opencode.ai/inference/go/openai/v1"
+		}
+		if orgID, ok := metadata["org_id"].(string); ok && strings.TrimSpace(orgID) != "" {
+			a.Attributes["org_id"] = strings.TrimSpace(orgID)
+		}
 	case "kimi", "kimi-ai", "kimi.ai", "kimi.com":
 		if !touched("base_url") && !touched("domain") {
 			return
