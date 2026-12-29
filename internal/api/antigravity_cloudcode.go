@@ -14,6 +14,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/auth/antigravityhttp"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
 )
@@ -60,7 +61,7 @@ func (s *Server) handleAntigravityCloudCode(c *gin.Context) {
 	}
 
 	upstreamURL := antigravityCloudCodeUpstreamURL(auth, method, c.Request.URL.RawQuery)
-	resp, errDo := s.doAntigravityCloudCodeRequest(c.Request.Context(), c.Request, upstreamURL, token, body)
+	resp, errDo := s.doAntigravityCloudCodeRequest(c.Request.Context(), c.Request, auth, upstreamURL, token, body)
 	if errDo != nil {
 		log.Warnf("antigravity cloud code: upstream %s failed: %v", method, errDo)
 		c.JSON(http.StatusBadGateway, gin.H{"error": "antigravity upstream request failed"})
@@ -79,7 +80,7 @@ func (s *Server) handleAntigravityCloudCode(c *gin.Context) {
 			c.JSON(http.StatusBadGateway, gin.H{"error": "antigravity credential is unavailable"})
 			return
 		}
-		resp, errDo = s.doAntigravityCloudCodeRequest(c.Request.Context(), c.Request, upstreamURL, token, body)
+		resp, errDo = s.doAntigravityCloudCodeRequest(c.Request.Context(), c.Request, auth, upstreamURL, token, body)
 		if errDo != nil {
 			log.Warnf("antigravity cloud code: upstream %s retry failed: %v", method, errDo)
 			c.JSON(http.StatusBadGateway, gin.H{"error": "antigravity upstream request failed"})
@@ -152,7 +153,7 @@ func (s *Server) forceRefreshAntigravityCloudCode(ctx context.Context, auth *cor
 	return s.handlers.AuthManager.ForceRefreshAuth(ctx, auth.ID)
 }
 
-func (s *Server) doAntigravityCloudCodeRequest(ctx context.Context, incoming *http.Request, upstreamURL, token string, body []byte) (*http.Response, error) {
+func (s *Server) doAntigravityCloudCodeRequest(ctx context.Context, incoming *http.Request, auth *coreauth.Auth, upstreamURL, token string, body []byte) (*http.Response, error) {
 	req, errReq := http.NewRequestWithContext(ctx, http.MethodPost, upstreamURL, strings.NewReader(string(body)))
 	if errReq != nil {
 		return nil, errReq
@@ -177,7 +178,15 @@ func (s *Server) doAntigravityCloudCodeRequest(ctx context.Context, incoming *ht
 			req.Header.Set(name, value)
 		}
 	}
-	return antigravityCloudCodeHTTPClient.Do(req)
+	// The account track belongs to the server credential that signs this
+	// request, so it is derived from that credential and never copied inbound.
+	client := antigravityCloudCodeHTTPClient
+	if auth != nil && antigravityhttp.ApplyAccountTrack(req, antigravity.AccountTrackForMetadata(auth.Metadata)) {
+		guarded := *client
+		guarded.CheckRedirect = antigravityhttp.AccountTrackRedirectPolicy(client.CheckRedirect)
+		client = &guarded
+	}
+	return client.Do(req)
 }
 
 func antigravityCloudCodeUpstreamURL(auth *coreauth.Auth, method, rawQuery string) string {
